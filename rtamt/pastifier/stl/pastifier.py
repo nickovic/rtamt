@@ -20,6 +20,7 @@ from rtamt.syntax.node.ltl.historically import Historically
 from rtamt.syntax.node.ltl.since import Since
 from rtamt.syntax.node.arithmetic.addition import Addition
 from rtamt.syntax.node.arithmetic.subtraction import Subtraction
+from rtamt.syntax.node.arithmetic.negate import Negate
 from rtamt.syntax.node.arithmetic.multiplication import Multiplication
 from rtamt.syntax.node.arithmetic.division import Division
 from rtamt.syntax.node.arithmetic.abs import Abs
@@ -198,6 +199,16 @@ class StlPastifier(LtlPastifier, StlAstVisitor):
         child1_node = self.visit(node.children[0], node_horizon)
         child2_node = self.visit(node.children[1], node_horizon)
         node = Subtraction(child1_node, child2_node)
+        if horizon > 0:
+            node = TimedOnce(node, Interval(horizon, horizon))
+        return node
+
+    def visitNegate(self, node, *args, **kwargs):
+        node_horizon = self.subformula_horizons[node]
+        remaining_horizon = args[0]
+        horizon = remaining_horizon - node_horizon
+        child_node = self.visit(node.children[0], node_horizon)
+        node = Negate(child_node)
         if horizon > 0:
             node = TimedOnce(node, Interval(horizon, horizon))
         return node
