@@ -3,6 +3,8 @@
 h is the horizon of the formula, that is, how far it looks into the future.
 The expected values are computed by hand from the definition of STL.
 """
+import random
+
 import pytest
 import rtamt
 
@@ -184,3 +186,78 @@ def test_bounds_with_default_unit():
 ])
 def test_predicate_is_delayed_once(formula, horizon, signal, expected):
     check(formula, horizon, signal, expected)
+
+
+def random_interval(rnd):
+    """Return the text of an interval with random units, and its end in seconds."""
+    begin = rnd.randint(0, 2)
+    end = rnd.randint(begin, 2)
+    text = rnd.choice([
+        '[{0},{1}]', '[{0}s,{1}s]', '[{2}ms,{3}ms]', '[{0}s,{3}ms]', '[{2}ms,{1}s]',
+    ]).format(begin, end, 1000 * begin, 1000 * end)
+    return text, end
+
+
+def random_formula(rnd, depth, future=True):
+    """Return the text of a random formula, and its horizon in seconds.
+
+    The operand of a past operator does not look into the future. Otherwise,
+    the pastified operand also has values before the start of the signal, which
+    the past operator does not ignore. iff and xor are left out, because they
+    are undefined for two infinite operands.
+    """
+    if depth == 0 or rnd.random() < 0.1:
+        return '({}a {} {})'.format(
+            rnd.choice(['', '-']), rnd.choice(['<=', '<', '>=', '>']), rnd.randint(-5, 5)), 0
+
+    kind = rnd.choice(['boolean', 'boolean', 'past', 'future'] if future else ['boolean', 'past'])
+    future = future and kind != 'past'
+    left, left_horizon = random_formula(rnd, depth - 1, future)
+    if rnd.random() < 0.4:
+        # repeated subformula
+        right, right_horizon = left, left_horizon
+    else:
+        right, right_horizon = random_formula(rnd, depth - 1, future)
+    horizon = max(left_horizon, right_horizon)
+    interval, end = random_interval(rnd)
+
+    if kind == 'boolean':
+        operator = rnd.choice(['not', 'and', 'or', 'implies'])
+        end = 0
+    elif kind == 'past':
+        operator = rnd.choice(['once', 'historically', 'since'])
+        if rnd.random() < 0.7:
+            operator += interval
+        else:
+            operator = rnd.choice([operator, 'prev', 's_prev', 'rise', 'fall'])
+        end = 0
+    else:
+        operator = rnd.choice(['eventually', 'always', 'until']) + interval
+
+    if operator.startswith(('and', 'or', 'implies', 'since', 'until')):
+        return '({} {} {})'.format(left, operator, right), horizon + end
+    return '({}({}))'.format(operator, left), left_horizon + end
+
+
+def check_random(formula, horizon, rnd):
+    signal = [rnd.randint(-6, 6) for _ in range(horizon + 10)]
+    offline = run_offline(formula, signal)
+    online = run_online(formula, signal)
+    assert online[horizon:] == offline[:len(signal) - horizon], formula
+
+
+@pytest.mark.parametrize('seed', range(500))
+def test_random_formula(seed):
+    rnd = random.Random(seed)
+    formula, horizon = random_formula(rnd, depth=3)
+    check_random(formula, horizon, rnd)
+
+
+@pytest.mark.parametrize('seed', range(300))
+def test_random_past_formula_is_delayed(seed):
+    rnd = random.Random(seed)
+    formula, _ = random_formula(rnd, depth=2, future=False)
+    # the second operand is large, it only delays the result
+    horizon = rnd.randint(1, 3)
+    formula = '({}) and (eventually[0,{}](a >= -1000))'.format(formula, horizon)
+    check_random(formula, horizon, rnd)
