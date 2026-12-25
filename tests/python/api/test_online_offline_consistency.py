@@ -116,3 +116,57 @@ def test_values_of_repeated_subformulas_are_available():
 ])
 def test_delayed_historically_is_kept(formula, horizon, signal, expected):
     check(formula, horizon, signal, expected)
+
+
+SIGNAL = [1, -2, 5, 3, -4, 2, 0]
+
+
+@pytest.mark.parametrize('formula, horizon, signal, expected', [
+    ('(eventually[0,1000ms](a >= 0)) and (eventually[0,2](a >= 0))', 2,
+     [1, 1, 1, 1, 1, 1], [1, 1, 1, 1]),
+    # max(a[t], a[t+1])
+    ('(eventually[0,1000ms](a >= 0)) and (eventually[0,2](a >= 0))', 2,
+     SIGNAL, [1, 5, 5, 3, 2]),
+    ('eventually[0,1000ms](a >= 0)', 1, SIGNAL, [1, 5, 5, 3, 2, 2]),
+    # min(a[t+1], a[t+2])
+    ('always[1000ms,2s](a >= 0)', 2, SIGNAL, [-2, 3, -4, -4, 0]),
+    # the bound without unit takes the unit of the other one
+    ('always[1000,2000ms](a >= 0)', 2, SIGNAL, [-2, 3, -4, -4, 0]),
+    # min(a[t] + 9, a[t+1]), which is a[t+1] for this signal
+    ('(a >= 0 - 9) until[1000ms,1s] (a >= 0)', 1, SIGNAL, [-2, 5, 3, -4, 2, 0]),
+    # max(a[t-1], a[t])
+    ('once[0,1000ms](a >= 0)', 0, SIGNAL, [1, 1, 5, 5, 3, 2, 2]),
+    # min(a[t-1], a[t])
+    ('historically[0,1000ms](a >= 0)', 0, SIGNAL, [1, -2, -2, 3, -4, -4, 0]),
+    # max(a[t], min(a[t] + 9, a[t-1])), that is, max(a[t-1], a[t])
+    ('(a >= 0 - 9) since[0,1000ms] (a >= 0)', 0, SIGNAL, [1, 1, 5, 5, 3, 2, 2]),
+    # min(max(a[t-1], a[t]), max(a[t], a[t+1]) + 100), the first operand is delayed
+    ('(once[0,1000ms](a >= 0)) and (eventually[0,1](a >= 0 - 100))', 1,
+     SIGNAL, [1, 1, 5, 5, 3, 2]),
+])
+def test_bounds_with_units(formula, horizon, signal, expected):
+    check(formula, horizon, signal, expected)
+
+
+def test_bounds_with_default_unit():
+    signal = [3, -7, 9, 1, -5, 4, -2, 6, 0, -8]
+    formula = '(eventually[0,1s](a >= 0)) and (once[0,500](a >= 0))'
+    times = [500 * i for i in range(len(signal))]
+    specs = []
+    for spec_type in (rtamt.StlDiscreteTimeOfflineSpecification,
+                      rtamt.StlDiscreteTimeOnlineSpecification):
+        spec = spec_type()
+        spec.declare_var('a', 'float')
+        spec.ast.unit = 'ms'
+        spec.set_sampling_period(500, 'ms', 0.1)
+        spec.spec = formula
+        spec.parse()
+        specs.append(spec)
+    offline, online = specs
+    online.pastify()
+
+    # min(max(a[t], a[t+1], a[t+2]), max(a[t-1], a[t]))
+    expected = [3, 3, 9, 4, 1, 4, 4, 6]
+    result = offline.evaluate({'time': times, 'a': list(signal)})
+    assert [value for _, value in result][:-2] == expected
+    assert [online.update(t, [('a', value)]) for t, value in zip(times, signal)][2:] == expected
