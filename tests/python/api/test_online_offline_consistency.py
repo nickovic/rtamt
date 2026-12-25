@@ -47,3 +47,56 @@ def check(formula, horizon, signal, expected):
 ])
 def test_pastify_keeps_minus_sign(formula, horizon, signal, expected):
     check(formula, horizon, signal, expected)
+
+
+@pytest.mark.parametrize('formula, horizon, signal, expected', [
+    # max(a[t-2], ..., a[t])
+    ('(once[0,2](a >= 0)) and (once[0,2](a >= 0))', 0,
+     [1, -1, -1, -1, -1], [1, 1, 1, -1, -1]),
+    # min(a[t-2], ..., a[t])
+    ('(historically[0,2](a >= 0)) or (historically[0,2](a >= 0))', 0,
+     [-1, 1, 1, 1, 1], [-1, -1, -1, 1, 1]),
+    # max(a[t], a[t+1], a[t+2])
+    ('(eventually[0,2](a >= 0)) and (eventually[0,2](a >= 0))', 2,
+     [1, -1, -1, -1, -1], [1, -1, -1]),
+    # a[t-1], and inf at t = 0
+    ('(prev (a >= 0)) and (prev (a >= 0))', 0,
+     [1, -2, 3, -4], [float('inf'), 1, -2, 3]),
+    # min(-a[t-1], a[t]), where a[-1] = -inf
+    ('(rise(a >= 0)) and (rise(a >= 0))', 0,
+     [1, -2, 3, -4], [1, -2, 2, -4]),
+    # a[t] >= 1 holds at t = 0 only, a[t] >= -1 always holds
+    # t = 0: 0, t = 1: min(0, 0), t = 2: min(0, 0, 0), t = 3: the witness at t = 0 is too old
+    ('((a >= -1) since[0,2] (a >= 1)) and ((a >= -1) since[0,2] (a >= 1))', 0,
+     [1, -1, -1, -1], [0, 0, 0, -2]),
+    # the repeated subformula is itself nested in a repeated subformula
+    ('(once[0,1](once[0,1](a >= 0))) and (once[0,1](once[0,1](a >= 0)))', 0,
+     [1, -1, -1, -1, -1], [1, 1, 1, -1, -1]),
+])
+def test_repeated_subformula_is_updated_once(formula, horizon, signal, expected):
+    check(formula, horizon, signal, expected)
+
+
+def test_subformula_repeated_in_sub_spec_is_updated_once():
+    spec = rtamt.StlDiscreteTimeOnlineSpecification()
+    spec.declare_var('a', 'float')
+    spec.declare_var('recent', 'float')
+    spec.add_sub_spec('recent = once[0,2](a >= 0);')
+    spec.spec = 'recent and (once[0,2](a >= 0))'
+    spec.parse()
+    spec.pastify()
+    result = [spec.update(i, [('a', value)]) for i, value in enumerate([1, -1, -1, -1, -1])]
+    assert result == [1, 1, 1, -1, -1]
+
+
+def test_values_of_repeated_subformulas_are_available():
+    spec = parse(rtamt.StlDiscreteTimeOnlineSpecification,
+                 '(once[0,2](a >= 0)) and (once[0,2](a >= 0))')
+    left, right = spec.ast.specs[0].children
+    for i, (value, expected) in enumerate(zip([1, -1, -1, -2], [1, 1, 1, -1])):
+        spec.update(i, [('a', value)])
+        assert spec.ast.results[left] == expected
+        assert spec.ast.results[right] == expected
+        # every node keeps its own up-to-date result, down to the predicates
+        assert spec.ast.results[left.children[0]] == value
+        assert spec.ast.results[right.children[0]] == value

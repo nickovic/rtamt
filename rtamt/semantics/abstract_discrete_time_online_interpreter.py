@@ -75,6 +75,22 @@ class AbstractDiscreteTimeOnlineInterpreter(AbstractOnlineInterpreter, DiscreteT
 
 
 class DiscreteTimeOnlineUpdateVisitor(AbstractOnlineUpdateVisitor):
+    def __init__(self):
+        super(DiscreteTimeOnlineUpdateVisitor, self).__init__()
+        self.updated = dict()
+
+    def visitAst(self, ast, *args, **kwargs):
+        # a new time step starts
+        self.updated = dict()
+        return super(DiscreteTimeOnlineUpdateVisitor, self).visitAst(ast, *args, **kwargs)
+
+    def updateOperator(self, node, operator, *samples):
+        # Equal subformulas share one operator, which has a memory.
+        # Hence, it must be updated only once per time step.
+        if node.name not in self.updated:
+            self.updated[node.name] = operator.update(*samples)
+        return self.updated[node.name]
+
     def visitVariable(self, node, online_operator_dict, var_object_dict):
         var = var_object_dict[node.var]
         if node.field:  #TODO Tom did not understand this line.

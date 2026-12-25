@@ -69,18 +69,21 @@ class AbstractOnlineUpdateVisitor(AbstractAstVisitor):
         self.results[node] = sample_return
         return sample_return
 
+    def updateOperator(self, node, operator, *samples):
+        return operator.update(*samples)
+
     def visitBinary(self, node, online_operator_dict, var_object_dict):
         sample_left  = self.visit(node.children[0], online_operator_dict, var_object_dict)
         sample_right = self.visit(node.children[1], online_operator_dict, var_object_dict)
         operator = online_operator_dict[node.name]
-        sample_return = operator.update(sample_left, sample_right)
+        sample_return = self.updateOperator(node, operator, sample_left, sample_right)
         self.results[node] = sample_return
         return sample_return
 
     def visitUnary(self, node, online_operator_dict, var_object_dict):
         sample = self.visit(node.children[0], online_operator_dict, var_object_dict)
         op = online_operator_dict[node.name]
-        sample_return = op.update(sample)
+        sample_return = self.updateOperator(node, op, sample)
         self.results[node] = sample_return
         return sample_return
 
