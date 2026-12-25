@@ -100,3 +100,19 @@ def test_values_of_repeated_subformulas_are_available():
         # every node keeps its own up-to-date result, down to the predicates
         assert spec.ast.results[left.children[0]] == value
         assert spec.ast.results[right.children[0]] == value
+
+
+@pytest.mark.parametrize('formula, horizon, signal, expected', [
+    # min(a[t-2], ..., a[t]), the second operand is at least 99
+    ('(historically[0,2](a >= 0)) and (eventually[0,1](a >= 0 - 100))', 1,
+     [1, -1, 1, 1, 1, 1], [1, -1, -1, -1, 1]),
+    # min(a[t-2], a[t-1]), and inf at t = 0, where the window is empty,
+    # so that the second operand max(1, -1, 2) + 100 remains
+    ('(historically[1,2](a >= 0)) and (eventually[0,2](a >= 0 - 100))', 2,
+     [1, -1, 2, 3, 4, 5], [102, 1, -1, -1]),
+    # min(a[t-1], a[t]) delayed below a future operator, then max over t and t + 1
+    ('(eventually[0,1](historically[0,1](a >= 0))) and (eventually[0,3](a >= 0 - 100))', 3,
+     [1, -1, 1, 2, 3, 4], [1, -1, 1]),
+])
+def test_delayed_historically_is_kept(formula, horizon, signal, expected):
+    check(formula, horizon, signal, expected)
