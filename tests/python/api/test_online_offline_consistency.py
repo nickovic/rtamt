@@ -170,3 +170,17 @@ def test_bounds_with_default_unit():
     result = offline.evaluate({'time': times, 'a': list(signal)})
     assert [value for _, value in result][:-2] == expected
     assert [online.update(t, [('a', value)]) for t, value in zip(times, signal)][2:] == expected
+
+
+# The package rtamt 0.4.10 on PyPI delays the operands of a predicate and the
+# predicate itself.
+@pytest.mark.parametrize('formula, horizon, signal, expected', [
+    # min(a[t+1], a[t])
+    ('(always[1,1](a >= 0)) and (always[0,0](a >= 0))', 1,
+     [1, -2, 3, 4, 5], [-2, -2, 3, 4]),
+    # min(max(a[t], a[t+1], a[t+2]), a[t] - 1)
+    ('(eventually[0,2](a >= 0)) and (a >= 1)', 2,
+     [1, -2, 3, 4, 5], [0, -3, 2]),
+])
+def test_predicate_is_delayed_once(formula, horizon, signal, expected):
+    check(formula, horizon, signal, expected)
