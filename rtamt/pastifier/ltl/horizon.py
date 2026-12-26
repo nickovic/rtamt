@@ -32,6 +32,11 @@ class LtlHorizon(LtlAstVisitor):
         self.horizons[node] = out
         return out
 
+    def visitNegate(self, node, *args, **kwargs):
+        op_horizon = self.visit(node.children[0], *args, **kwargs)
+        self.horizons[node] = op_horizon
+        return op_horizon
+
     def visitMultiplication(self, node, *args, **kwargs):
         op1_horizon = self.visit(node.children[0], *args, **kwargs)
         op2_horizon = self.visit(node.children[1], *args, **kwargs)

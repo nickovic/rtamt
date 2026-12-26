@@ -20,6 +20,7 @@ from rtamt.syntax.node.ltl.historically import Historically
 from rtamt.syntax.node.ltl.since import Since
 from rtamt.syntax.node.arithmetic.addition import Addition
 from rtamt.syntax.node.arithmetic.subtraction import Subtraction
+from rtamt.syntax.node.arithmetic.negate import Negate
 from rtamt.syntax.node.arithmetic.multiplication import Multiplication
 from rtamt.syntax.node.arithmetic.division import Division
 from rtamt.syntax.node.arithmetic.abs import Abs
@@ -32,7 +33,7 @@ from rtamt.syntax.node.ltl.constant import Constant
 from rtamt.syntax.node.ltl.previous import Previous
 
 from rtamt.exception.exception import RTAMTException
-from rtamt.pastifier.stl.horizon import StlHorizon
+from rtamt.pastifier.stl.horizon import StlHorizon, time_bounds
 
 
 class StlPastifier(LtlPastifier, StlAstVisitor):
@@ -43,7 +44,7 @@ class StlPastifier(LtlPastifier, StlAstVisitor):
 
     def pastify(self, ast):
         self.ast = ast
-        h = StlHorizon()
+        h = StlHorizon(ast)
         horizons = dict()
         for spec in ast.specs:
             horizon = h.visit(spec, None)
@@ -73,8 +74,7 @@ class StlPastifier(LtlPastifier, StlAstVisitor):
         return node
 
     def visitTimedEventually(self, node, *args, **kwargs):
-        begin = node.begin
-        end = node.end
+        begin, end = time_bounds(node, self.ast)
         horizon = args[0] - end
         node = self.visit(node.children[0], horizon)
         if end - begin > 0:
@@ -82,8 +82,7 @@ class StlPastifier(LtlPastifier, StlAstVisitor):
         return node
 
     def visitTimedAlways(self, node, *args, **kwargs):
-        begin = node.begin
-        end = node.end
+        begin, end = time_bounds(node, self.ast)
         horizon = args[0] - end
         node = self.visit(node.children[0], horizon)
         if end - begin > 0:
@@ -91,8 +90,7 @@ class StlPastifier(LtlPastifier, StlAstVisitor):
         return node
 
     def visitTimedUntil(self, node, *args, **kwargs):
-        begin = node.begin
-        end = node.end
+        begin, end = time_bounds(node, self.ast)
         horizon = args[0] - end
         child1_node = self.visit(node.children[0], horizon)
         child2_node = self.visit(node.children[1], horizon)
@@ -103,30 +101,33 @@ class StlPastifier(LtlPastifier, StlAstVisitor):
         node_horizon = self.subformula_horizons[node]
         remaining_horizon = args[0]
         horizon = remaining_horizon - node_horizon
+        begin, end = time_bounds(node, self.ast)
         child_node = self.visit(node.children[0], node_horizon)
         if horizon > 0:
-            node = TimedOnce(child_node, Interval(node.begin + horizon, node.end + horizon))
+            node = TimedOnce(child_node, Interval(begin + horizon, end + horizon))
         else:
-            node = TimedOnce(child_node, Interval(node.begin, node.end))
+            node = TimedOnce(child_node, Interval(begin, end))
         return node
 
     def visitTimedHistorically(self, node, *args, **kwargs):
         node_horizon = self.subformula_horizons[node]
         remaining_horizon = args[0]
         horizon = remaining_horizon - node_horizon
+        begin, end = time_bounds(node, self.ast)
         child_node = self.visit(node.children[0], node_horizon)
-        node = TimedHistorically(child_node, Interval(node.begin, node.end))
+        node = TimedHistorically(child_node, Interval(begin, end))
         if horizon > 0:
-            node = TimedOnce(child_node, Interval(horizon, horizon))
+            node = TimedOnce(node, Interval(horizon, horizon))
         return node
 
     def visitTimedSince(self, node, *args, **kwargs):
         node_horizon = self.subformula_horizons[node]
         remaining_horizon = args[0]
         horizon = remaining_horizon - node_horizon
+        begin, end = time_bounds(node, self.ast)
         child_node_1 = self.visit(node.children[0], node_horizon)
         child_node_2 = self.visit(node.children[1], node_horizon)
-        node = TimedSince(child_node_1, child_node_2, Interval(node.begin, node.end))
+        node = TimedSince(child_node_1, child_node_2, Interval(begin, end))
         if horizon > 0:
             node = TimedOnce(node, Interval(horizon, horizon))
         return node
@@ -135,8 +136,7 @@ class StlPastifier(LtlPastifier, StlAstVisitor):
         node_horizon = self.subformula_horizons[node]
         remaining_horizon = args[0]
         horizon = remaining_horizon - node_horizon
-        end = node.end
-        begin = node.begin
+        begin, end = time_bounds(node, self.ast)
         child1_node = self.visit(node.children[0], node_horizon)
         child2_node = self.visit(node.children[1], node_horizon)
         node = TimedPrecedes(child1_node, child2_node, Interval(begin, end))
@@ -198,6 +198,16 @@ class StlPastifier(LtlPastifier, StlAstVisitor):
         child1_node = self.visit(node.children[0], node_horizon)
         child2_node = self.visit(node.children[1], node_horizon)
         node = Subtraction(child1_node, child2_node)
+        if horizon > 0:
+            node = TimedOnce(node, Interval(horizon, horizon))
+        return node
+
+    def visitNegate(self, node, *args, **kwargs):
+        node_horizon = self.subformula_horizons[node]
+        remaining_horizon = args[0]
+        horizon = remaining_horizon - node_horizon
+        child_node = self.visit(node.children[0], node_horizon)
+        node = Negate(child_node)
         if horizon > 0:
             node = TimedOnce(node, Interval(horizon, horizon))
         return node

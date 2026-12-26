@@ -987,10 +987,23 @@ class TestStlDenseTimeOnlineSpecification(unittest.TestCase):
                               "Problem with 1st example:\nExpected output: %s\nComputed output: %s" % (
                                   out_expected_3, out_computed_3))
 
+    def test_negate(self):
+        # a + 5, -a - 2 and |a| - 2
+        for formula, expected in [('a >= -5', [[0, 6], [1, 2], [2, -4], [3, 9]]),
+                                  ('-a >= 2', [[0, -3], [1, 1], [2, 7], [3, -6]]),
+                                  ('abs(-a) >= 2', [[0, -1], [1, 1], [2, 7], [3, 2]])]:
+            for pastify in [False, True]:
+                spec = rtamt.StlDenseTimeOnlineSpecification()
+                spec.declare_var('a', 'float')
+                spec.spec = formula
+                spec.parse()
+                if pastify:
+                    spec.pastify()
 
+                out = spec.update(['a', [[0, 1], [1, -3]]])
+                out = out + spec.update(['a', [[2, -9], [3, 4]]])
 
-
-
+                self.assertListEqual(expected, out, formula)
 
 
 if __name__ == '__main__':
