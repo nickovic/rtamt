@@ -1,6 +1,7 @@
 from rtamt.syntax.ast.visitor.stl.ast_visitor import StlAstVisitor
 
 from rtamt.semantics.enumerations.comp_op import StlComparisonOperator as CompOp
+from rtamt.semantics.arithmetic.discrete_time.online.negate_operation import NegateOperation
 from rtamt.lib.rtamt_stl_library_wrapper.stl_combinatorial_binary_node import CombinatorialBinaryOperation
 from rtamt.lib.rtamt_stl_library_wrapper.stl_comp_op import StlComparisonOperator
 from rtamt.lib.rtamt_stl_library_wrapper.stl_not_node import NotOperation
@@ -64,6 +65,11 @@ class StlDiscreteTimeOnlineAstVisitorCpp(StlAstVisitor):
     def visitSubtraction(self, node, *args, **kwargs):
         self.visitChildren(node, *args, **kwargs)
         self.online_operator_dict[node.name] = SubtractionOperation()
+
+    def visitNegate(self, node, *args, **kwargs):
+        self.visitChildren(node, *args, **kwargs)
+        # there is no C++ operation for the negation, the Python one has no memory
+        self.online_operator_dict[node.name] = NegateOperation()
 
     def visitMultiplication(self, node, *args, **kwargs):
         self.visitChildren(node, *args, **kwargs)

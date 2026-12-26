@@ -832,5 +832,19 @@ class TestStlDenseTimeOnlineSpecificationCpp(unittest.TestCase):
         self.assertEqual(out4, 1, "input 4")
         self.assertEqual(out5, 0, "input 5")
 
+    def test_negate(self):
+        # -5 and -5 - 2
+        for formula, expected in [('out = -5', -5), ('out = (-5 >= 2)', -7)]:
+            for pastify in [False, True]:
+                spec = rtamt.StlDiscreteTimeOnlineSpecificationCpp()
+                spec.declare_var('out', 'float')
+                spec.spec = formula
+                spec.parse()
+                if pastify:
+                    spec.pastify()
+
+                self.assertEqual(spec.update(0, []), expected, formula)
+                self.assertEqual(spec.update(1, []), expected, formula)
+
 if __name__ == '__main__':
     unittest.main()
